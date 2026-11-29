@@ -1,0 +1,10 @@
+{
+  "host": "127.0.0.1",
+  "port": 8080,
+  "open_browser": true,
+  "max_upload_mb": 512,
+  "pkg_timeout": 60,
+  "pkg_retries": 5,
+  "hf_timeout": 30,
+  "hf_retries": 3
+}

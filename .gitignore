@@ -1,0 +1,20 @@
+# —— 本机配置（出厂值在 *.example.json，那份入库）——
+/app_settings.json
+/studio.json
+
+# —— 运行产物 ——
+.venv/
+models/
+output/
+input/
+logs/
+.cache/
+.state/
+.tests/
+.uv/
+.uitest/
+.uitest_pytest/
+
+# Python
+__pycache__/
+*.py[cod]

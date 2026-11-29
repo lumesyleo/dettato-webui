@@ -1,0 +1,16 @@
+{
+  "weights_dir": "",
+  "output_dir": "",
+  "input_dir": "",
+  "device": "auto",
+  "hf_endpoint": "https://hf-mirror.com",
+  "hf_timeout": 30,
+  "hf_retries": 3,
+  "py_index": "https://pypi.tuna.tsinghua.edu.cn/simple",
+  "py_timeout": 60,
+  "py_retries": 5,
+  "torch_base": "https://download.pytorch.org/whl",
+  "hf_endpoint_on": true,
+  "py_index_on": true,
+  "torch_base_on": false
+}
