@@ -84,6 +84,35 @@ st = kit.Studio(
     settings_template="studio.example.json",
     # 镜像地址 + 开关存项目自己的配置（业务代码读 CFG，不用改）
     mirror_store=_CfgStore(CFG, config.save),
+    # 顶栏的全局保存指向 Dettato 自己的 cfg:save：业务配置在 app_settings.json，
+    # 框架的 settings:save 只认 studio.json，存不到 device / 目录 / 镜像这些。
+    global_save=True,
+    save_action="cfg:save",
+    # 左侧纵向导航，右侧当前导航项的内容。一类卡片一页，避免挤成一列。
+    pages=[
+        {"id": "home", "label": "工作台", "icon": "bi-speedometer2", "group": "工作"},
+        {"id": "results", "label": "转写结果", "icon": "bi-file-earmark-music", "group": "工作"},
+        {"id": "single", "label": "单文件", "icon": "bi-file-earmark-play", "group": "转写"},
+        {"id": "batch", "label": "批量目录", "icon": "bi-collection-play", "group": "转写"},
+        {"id": "settings", "label": "运行设置", "icon": "bi-sliders", "group": "环境"},
+        {"id": "env", "label": "环境自检", "icon": "bi-clipboard2-check", "group": "环境"},
+        {"id": "deps", "label": "依赖更新", "icon": "bi-box-seam", "group": "环境"},
+        {"id": "weights", "label": "模型权重", "icon": "bi-boxes", "group": "环境"},
+        # 先占个位：设置项已按分类拆到上面各页，这项以后再启用
+        {"id": "advanced", "label": "高级设置", "icon": "bi-wrench-adjustable", "group": "其他",
+         "disabled": True,
+         "empty": "设置项已经按分类拆到上面的导航里，这一项先留着不用；以后只放不常用的高级开关。"},
+    ],
+)
+
+# 作业控制条：开始 / 停止 / 强制停止放在工作台。
+# 开始默认走「单文件」模式，跨页从 single 和 cfg 取值——面板藏在别的页但没从 DOM 摘掉，
+# 照样本能拿到。批量模式仍走「批量目录」页自己的「开始批量转写」。
+st.jobbar(
+    start={"id": "transcribe", "label": "开始转写", "icon": "bi-play-fill",
+           "params": {"mode": "single"}, "from": ["single", "cfg"]},
+    page="home",
+    hint="任务在服务端跑：刷新页面、关标签页都不影响，重新打开还能接上进度。批量转写请到「批量目录」页开始。",
 )
 
 # 老版本把 host/port 写在 app_settings.json 里。只在 studio.json 还不存在时抄一次，
@@ -238,7 +267,7 @@ def _result_card(res: dict) -> dict:
 
 notice = st.notice(
     "setup", title="", text="", tone="warn", icon="bi-rocket-takeoff",
-    col="full-top", visible=False,
+    col="full-top", visible=False, page="home",
     actions=[
         {"label": "补齐依赖", "id": "fix:install_deps", "icon": "bi-box-seam"},
         {"label": "安装 dettato", "id": "fix:install_dettato", "icon": "bi-github"},
@@ -246,14 +275,14 @@ notice = st.notice(
     ],
 )
 
-env = st.checks("env", title="环境自检", col="left")
-env.panel.collapsible(collapsed=True)
+env = st.checks("env", title="环境自检", col="main", page="env")
+env.panel.collapsible(collapsed=False)
 # Checks 是「检查项注册表」，真正那块面板是 env.panel。这里不注册 spec（自检逻辑在
 # env_check.collect 里，一次全跑），所以顺带把框架默认的「重新检测」接过来。
 st.action("checks:refresh", lambda p: (refresh_checks(), {"toast": "正在重新检测"})[1])
 
 cfg_form = st.form(
-    "cfg", "运行设置", col="left",
+    "cfg", "运行设置", col="main", page="settings", save=True,
     fields=[
         {"type": "select", "key": "device", "label": "计算设备",
          "value": CFG.get("device") or "auto",
@@ -277,22 +306,24 @@ cfg_form = st.form(
         {"type": "number", "key": "hf_retries", "label": "每个文件重试次数",
          "value": int(CFG.get("hf_retries") or 3), "min": 1, "max": 10, "step": 1},
     ],
-    submit={"id": "cfg:save", "label": "保存设置", "icon": "bi-check2"},
+    hint="设置存在项目自己的 app_settings.json。改完点「保存设置」，或在任意页用顶栏的「保存全部设置」。",
 )
-cfg_form.collapsible(collapsed=True, summary=_cfg_line())
+# 单页布局下设置页只有这一张卡，默认展开才看得到字段；用户仍可手动收起。
+cfg_form.collapsible(collapsed=False, summary=_cfg_line())
 
-upd = st.list("updates", "依赖更新", col="left", empty="点下面的「检查」对比包索引与 GitHub 提交",
-              actions=[{"label": "检查", "id": "updates:check", "icon": "bi-arrow-repeat"},
-                       {"label": "全部更新", "id": "updates:install", "icon": "bi-cloud-arrow-down"}])
+upd = st.list("updates", "依赖更新", col="main", page="deps", empty="点下面的「检查」对比包索引与 GitHub 提交",
+              actions=[{"label": "检查", "id": "updates:check", "kind": "job", "icon": "bi-arrow-repeat"},
+                       {"label": "全部更新", "id": "updates:install", "kind": "job",
+                        "icon": "bi-cloud-arrow-down"}])
 
-assets = st.list("assets", "模型权重", col="left", empty="尚未检测",
+assets = st.list("assets", "模型权重", col="main", page="weights", empty="尚未检测",
                  actions=[{"label": "重新下载", "id": "fix:download_weights",
                            "icon": "bi-cloud-download"},
                           {"label": "本地导入", "id": "fix:import_weights",
                            "icon": "bi-box-arrow-in-down"}])
 
 single = st.form(
-    "single", "单文件", col="main",
+    "single", "单文件", col="main", page="single",
     fields=[
         {"type": "file", "key": "upload", "label": "音频文件", "target": "path",
          "accept": ",".join(AUDIO_EXTS), "accept_label": "音频",
@@ -306,7 +337,7 @@ single = st.form(
 )
 
 batch = st.form(
-    "batch", "批量目录", col="main",
+    "batch", "批量目录", col="main", page="batch",
     fields=[
         {"type": "text", "key": "folder", "label": "音频目录（递归查找）",
          "value": str(workdir()), "pick": "folder"},
@@ -315,14 +346,13 @@ batch = st.form(
     submit={"id": "transcribe", "label": "开始批量转写", "kind": "job", "icon": "bi-play-fill",
             "params": {"mode": "batch"}, "from": ["batch", "cfg"]},
 )
-batch.collapsible(collapsed=True)
 
-progress = st.progress("progress", col="main", overall_label="整批进度",
+progress = st.progress("progress", col="main", page="home", overall_label="整批进度",
                        current_label="当前阶段")
-results = st.results("results", title="转写结果", col="main", empty="转写完成后，MIDI 与钢琴卷帘会出现在这里")
+results = st.results("results", title="转写结果", col="main", page="results", empty="转写完成后，MIDI 与钢琴卷帘会出现在这里")
 
 console = st.console(
-    "console", title="终端 · 排障用", col="full", prompt=f"{workdir().name}>",
+    "console", title="终端 · 排障用", col="full", page="home", prompt=f"{workdir().name}>",
     cwd=workdir(), placeholder="pip list / nvidia-smi / python -c \"import torch;print(torch.cuda.is_available())\"",
     hint="直接敲命令在本机执行，输出回到这里。跑长任务时和转写共用同一个任务槽。",
 )
@@ -452,10 +482,21 @@ def act_save(params: dict) -> dict:
     st.apply_env()        # 框架的镜像覆盖：以地址 + 开关为准，后写的赢
     st.paths.allow(output_dir(CFG))
     st.paths.allow(weights_root(CFG))
+    # 把存下的值写回表单的声明值：面板若因结构变化重建，输入框才不会拿旧值当种子。
+    # 只动这次发来的键——用户正在别处改、还没存的字段不碰。
+    for f in cfg_form.data.get("fields", []) or []:
+        k = f.get("key")
+        if k and k in params:
+            f["value"] = CFG.get(k)
+        sw = f.get("switch_key")
+        if sw and sw in params:
+            f["enabled"] = bool(CFG.get(sw))
     cfg_form.summary = _cfg_line()
     cfg_form.bump()
     refresh_checks()
-    return {"toast": "设置已保存"}
+    scope = str((params or {}).get("scope") or "page")
+    word = "全部设置" if scope == "all" else "设置"
+    return {"toast": {"text": f"{word}已保存", "tone": "ok"}}
 
 
 def act_scan(params: dict) -> dict:
